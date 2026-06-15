@@ -330,6 +330,89 @@ test('Full roundtrip: CookieObject[] → SetCookieHeader[] → CookieObject[] �
     assert.deepEqual(headers1, headers2)
 })
 
+group('Value encoding invariant')
+
+// Values that must survive encoding: a pipe-delimited id||token and a JSON blob
+const pipeValue = 'a1b2c3||header.payload.signature'
+const pipeEncoded = encodeURIComponent(pipeValue) // ...%7C%7C...
+const jsonValue = '{"allowed":1,"reason":"ok","ts":1700000000}'
+const jsonEncoded = encodeURIComponent(jsonValue) // %7B%22...%22%3A...
+
+test('Record→Object encodes value (Puppeteer/CDP wire form)', () => {
+    const objects = cookie.cookieRecordToCookieObjects({ auth: pipeValue })
+    assert.equal(objects[0].value, pipeEncoded)
+    assert.ok(objects[0].value.includes('%7C%7C'))
+})
+
+test('Object→Record decodes value (app-facing form)', () => {
+    const record = cookie.cookieObjectsToCookieRecord([{ name: 'auth', value: pipeEncoded }])
+    assert.equal(record.auth, pipeValue)
+})
+
+test('Object→SetCookie does not re-encode already-encoded value', () => {
+    const headers = cookie.cookieObjectsToSetCookieHeaders([{ name: 'auth', value: pipeEncoded, path: '/' }])
+    assert.ok(headers[0].startsWith(`auth=${pipeEncoded}`))
+    assert.ok(!headers[0].includes('%257C')) // no double-encoding
+})
+
+test('anyToCookieRecord is source-agnostic (Header vs Object give same value)', () => {
+    const header = `auth=${pipeEncoded}`
+    const fromHeader = cookie.anyToCookieRecord(header)
+    const fromObject = cookie.anyToCookieRecord([{ name: 'auth', value: pipeEncoded }])
+    assert.equal(fromHeader.auth, pipeValue)
+    assert.deepEqual(fromHeader, fromObject)
+})
+
+test('Record→Object→Record round-trip (pipe-delimited id||token)', () => {
+    const record = { auth: pipeValue }
+    const back = cookie.cookieObjectsToCookieRecord(cookie.cookieRecordToCookieObjects(record))
+    assert.deepEqual(back, record)
+})
+
+test('Record→Object→Record round-trip (JSON value)', () => {
+    const record = { prefs: jsonValue }
+    const objects = cookie.cookieRecordToCookieObjects(record)
+    assert.equal(objects[0].value, jsonEncoded)
+    const back = cookie.cookieObjectsToCookieRecord(objects)
+    assert.deepEqual(back, record)
+})
+
+test('Header→Record→Header round-trip preserves encoded value', () => {
+    const header = `auth=${pipeEncoded}`
+    const back = cookie.cookieRecordToCookieHeader(cookie.cookieHeaderToCookieRecord(header))
+    assert.equal(back, header)
+})
+
+test('Object→SetCookie→Object round-trip preserves encoded value', () => {
+    const objects = [{ name: 'prefs', value: jsonEncoded, path: '/' }]
+    const back = cookie.setCookieHeadersToCookieObjects(cookie.cookieObjectsToSetCookieHeaders(objects))
+    assert.equal(back[0].value, jsonEncoded)
+})
+
+test('Record→SetCookie encodes exactly once (no double-encode through dispatcher)', () => {
+    const headers = cookie.anyToSetCookieHeaders({ auth: pipeValue }, { path: '/' })
+    assert.ok(headers[0].startsWith(`auth=${pipeEncoded}`))
+    assert.ok(!headers[0].includes('%257C'))
+})
+
+test('Header→Object encodes once and matches direct encode', () => {
+    const objects = cookie.anyToCookieObjects(`auth=${pipeEncoded}`)
+    assert.equal(objects[0].value, pipeEncoded)
+})
+
+test('Object→Header round-trip (dispatcher) preserves encoded value', () => {
+    const header = cookie.anyToCookieHeader([{ name: 'auth', value: pipeEncoded }])
+    assert.equal(header, `auth=${pipeEncoded}`)
+})
+
+test('Plain values are untouched by encoding', () => {
+    const objects = cookie.cookieRecordToCookieObjects({ id: '42', session: 'abc123' })
+    assert.equal(objects[0].value, '42')
+    assert.equal(objects[1].value, 'abc123')
+    const record = cookie.cookieObjectsToCookieRecord(objects)
+    assert.deepEqual(record, { id: '42', session: 'abc123' })
+})
+
 // Summary
 console.log(`\n${'='.repeat(40)}`)
 const total = passed + failed

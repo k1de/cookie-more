@@ -91,7 +91,12 @@ declare const cookie: {
      */
     anyToSetCookieHeaders: (data: CookieInput, attributes?: CookieAttributes) => SetCookieHeader[];
     default: typeof import("cookie");
-    parse(str: string, options?: vanillaCookie.ParseOptions): Record<string, string | undefined>;
-    serialize(name: string, val: string, options?: vanillaCookie.SerializeOptions): string;
+    parseCookie(str: string, options?: vanillaCookie.ParseOptions): vanillaCookie.Cookies;
+    stringifyCookie(cookie: vanillaCookie.Cookies, options?: vanillaCookie.StringifyOptions): string;
+    stringifySetCookie(cookie: vanillaCookie.SetCookie, options?: vanillaCookie.StringifyOptions): string;
+    stringifySetCookie(name: string, val: string, options?: vanillaCookie.SerializeOptions): string;
+    parseSetCookie(str: string, options?: vanillaCookie.ParseOptions): vanillaCookie.SetCookie;
+    serialize: typeof vanillaCookie.stringifySetCookie;
+    parse: typeof vanillaCookie.parseCookie;
 };
 export default cookie;

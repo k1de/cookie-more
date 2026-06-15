@@ -57,6 +57,21 @@ export type CookieInput = CookieHeader | SetCookieHeader[] | CookieRecord | Cook
 
 const delimiter = /; |;/
 const connector = '; '
+
+// Encoding invariant: CookieRecord holds DECODED values; CookieHeader, CookieObject and
+// SetCookieHeader hold ENCODED values (as real browser/server cookies do).
+// These mirror the cookie module's own codecs: serialize() encodes via encodeURIComponent,
+// parse() decodes via a safe decodeURIComponent (returns input on malformed sequences).
+const encodeValue = encodeURIComponent
+const decodeValue = (value: string): string => {
+    if (typeof value !== 'string' || value.indexOf('%') === -1) return value
+    try {
+        return decodeURIComponent(value)
+    } catch {
+        return value
+    }
+}
+const identityEncode = (value: string): string => value
 const cookiePropertyMap: Record<string, string> = {
     httponly: 'httpOnly',
     samesite: 'sameSite',
@@ -85,7 +100,7 @@ const cookie = {
      * Converts cookie objects array to parsed cookies object
      */
     cookieObjectsToCookieRecord: function (cookieObjects: CookieObject[] = []): CookieRecord {
-        return Object.fromEntries(cookieObjects.map((obj) => [obj.name, obj.value]))
+        return Object.fromEntries(cookieObjects.map((obj) => [obj.name, decodeValue(obj.value)]))
     },
     /**
      * Universal converter to parsed cookies object
@@ -126,7 +141,7 @@ const cookie = {
      * Converts parsed cookies object to cookie objects array
      */
     cookieRecordToCookieObjects: function (cookieRecord: CookieRecord = {}, attributes: CookieAttributes = {}): CookieObject[] {
-        return Object.entries(cookieRecord).map(([name, value]) => ({ name, value: value, ...attributes }))
+        return Object.entries(cookieRecord).map(([name, value]) => ({ name, value: encodeValue(value), ...attributes }))
     },
 
     /**
@@ -183,7 +198,9 @@ const cookie = {
     cookieObjectsToSetCookieHeaders: function (cookieObjects: CookieObject[] = [], attributes?: CookieAttributes): SetCookieHeader[] {
         return cookieObjects.map((obj) => {
             const { name, value, ...rest } = { ...obj, ...attributes }
-            const options: vanillaCookie.SerializeOptions = {}
+            // CookieObject values are already encoded (invariant); do not re-encode here,
+            // otherwise the Record→Object→SetCookie chain would double-encode.
+            const options: vanillaCookie.SerializeOptions = { encode: identityEncode }
 
             Object.entries(rest).forEach(([key, val]) => {
                 if (val === undefined) return

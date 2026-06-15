@@ -30,6 +30,15 @@ The module works with 4 cookie formats:
 -   **`CookieObject`** - Cookie object with metadata (deserialized, Puppeteer-compatible)  
     `{ name: "session", value: "abc123", path: "/", httpOnly: true }`
 
+## Value Encoding
+
+Values follow a single invariant, matching the standard `cookie` module:
+
+-   **`CookieRecord`** holds **decoded** values (convenient for application use) — e.g. `id||jwt`
+-   **`CookieHeader`**, **`CookieObject`** and **`SetCookieHeader`** hold **encoded** values (the real wire form sent to browser/server, Puppeteer/CDP compatible) — e.g. `id%7C%7Cjwt`
+
+Conversions apply this automatically: to `CookieRecord` they `decodeURIComponent`, from `CookieRecord` they `encodeURIComponent`, and direct `Header`↔`Object`↔`SetCookie` conversions leave the encoding untouched. Round-trips are therefore lossless.
+
 ## API Functions
 
 ### Conversions to CookieRecord
