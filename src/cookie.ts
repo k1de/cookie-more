@@ -72,6 +72,13 @@ const decodeValue = (value: string): string => {
     }
 }
 const identityEncode = (value: string): string => value
+
+// Splits on the first "=" only: values may contain "=" themselves (e.g. base64 padding)
+const splitPair = (string: string): string[] => {
+    const at = string.indexOf('=')
+    return at === -1 ? [string] : [string.slice(0, at), string.slice(at + 1)]
+}
+
 const cookiePropertyMap: Record<string, string> = {
     httponly: 'httpOnly',
     samesite: 'sameSite',
@@ -171,12 +178,12 @@ const cookie = {
             const [nameValue, ...flags] = parts
 
             // Parse name=value
-            const [name, value] = nameValue.split('=')
+            const [name, value] = splitPair(nameValue)
             const result: CookieObject = { name, value: value as string }
 
             // Parse flags and attributes
             flags.forEach((flag) => {
-                const [key, val] = flag.split('=')
+                const [key, val] = splitPair(flag)
                 const lowerKey = key.toLowerCase()
                 const propName = cookiePropertyMap[lowerKey] || lowerKey
 

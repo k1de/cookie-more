@@ -20,6 +20,11 @@ const decodeValue = (value) => {
     }
 };
 const identityEncode = (value) => value;
+// Splits on the first "=" only: values may contain "=" themselves (e.g. base64 padding)
+const splitPair = (string) => {
+    const at = string.indexOf('=');
+    return at === -1 ? [string] : [string.slice(0, at), string.slice(at + 1)];
+};
 const cookiePropertyMap = {
     httponly: 'httpOnly',
     samesite: 'sameSite',
@@ -113,11 +118,11 @@ const cookie = {
             const parts = string.split(/;\s*/);
             const [nameValue, ...flags] = parts;
             // Parse name=value
-            const [name, value] = nameValue.split('=');
+            const [name, value] = splitPair(nameValue);
             const result = { name, value: value };
             // Parse flags and attributes
             flags.forEach((flag) => {
-                const [key, val] = flag.split('=');
+                const [key, val] = splitPair(flag);
                 const lowerKey = key.toLowerCase();
                 const propName = cookiePropertyMap[lowerKey] || lowerKey;
                 if (propName === 'maxAge') {

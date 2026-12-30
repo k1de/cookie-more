@@ -413,6 +413,59 @@ test('Plain values are untouched by encoding', () => {
     assert.deepEqual(record, { id: '42', session: 'abc123' })
 })
 
+group('Set-Cookie parsing splits on the first "=" only')
+
+test('Value keeps base64 padding', () => {
+    const objects = cookie.anyToCookieObjects(['token=YWJj==; Path=/'])
+    assert.deepEqual(objects, [{ name: 'token', value: 'YWJj==', path: '/' }])
+})
+
+test('Value keeps inner "="', () => {
+    assert.equal(cookie.anyToCookieObjects(['a=b=c'])[0].value, 'b=c')
+})
+
+test('Quoted value keeps "="', () => {
+    assert.equal(cookie.anyToCookieObjects(['a="q=1"'])[0].value, '"q=1"')
+})
+
+test('Attribute value keeps "="', () => {
+    const objects = cookie.anyToCookieObjects(['a=1; Path=/x=y'])
+    assert.deepEqual(objects, [{ name: 'a', value: '1', path: '/x=y' }])
+})
+
+test('SetCookie→Object→SetCookie round-trip keeps "="', () => {
+    const headers = ['token=YWJj==; Path=/', 'a=1; Path=/x=y']
+    assert.deepEqual(cookie.anyToSetCookieHeaders(headers), headers)
+})
+
+test('Encoded "=" stays encoded', () => {
+    assert.equal(cookie.anyToCookieObjects(['a=%3D%3D'])[0].value, '%3D%3D')
+})
+
+test('Empty value is an empty string', () => {
+    assert.equal(cookie.anyToCookieObjects(['a='])[0].value, '')
+})
+
+test('Attribute without a value is true (no space after ";")', () => {
+    assert.deepEqual(cookie.anyToCookieObjects(['a=1;Secure']), [{ name: 'a', value: '1', secure: true }])
+})
+
+test('Attribute types are unchanged', () => {
+    const objects = cookie.anyToCookieObjects([
+        'a=1; Expires=Wed, 21 Oct 2025 07:28:00 GMT; Max-Age=7200; HttpOnly; SameSite=Strict',
+    ])
+    assert.deepEqual(objects, [
+        {
+            name: 'a',
+            value: '1',
+            expires: 'Wed, 21 Oct 2025 07:28:00 GMT',
+            maxAge: 7200,
+            httpOnly: true,
+            sameSite: 'Strict',
+        },
+    ])
+})
+
 // Summary
 console.log(`\n${'='.repeat(40)}`)
 const total = passed + failed
